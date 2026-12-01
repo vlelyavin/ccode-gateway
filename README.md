@@ -1,96 +1,98 @@
 # CCode gateway
 
-Локальный шлюз к `api.ccode.si` в формате OpenAI. Даёт пользоваться кредитами
-CCode из любого инструмента, который умеет задать свой base URL: DeepSeek
-Harness, Cursor, Continue, собственный скрипт.
+[README на русском](README.ru.md)
 
-## Зачем он нужен
+A local gateway to `api.ccode.si` in OpenAI format. It lets you spend CCode
+credits from any tool that can set a custom base URL: DeepSeek Harness, Cursor,
+Continue, your own script.
 
-У CCode есть два ограничения, и шлюз снимает оба.
+## Why it exists
 
-Первое: бесплатный ключ принимают только от запроса, который выглядит как
-запрос их собственного приложения. Отличают они его по одному признаку —
-заголовку `User-Agent`: он должен начинаться с `Bun/` или `ccode/`. С любым
-другим заголовком сервер отвечает `403 plan_required`, а на списке моделей
-вместо ошибки отдаёт пустой список. Не всякий инструмент даёт задать свои
-заголовки, поэтому между клиентом и их сервером стоит этот шлюз: он один раз
-добавляет нужный заголовок, и клиенту об этом думать не надо.
+CCode has two limitations, and the gateway removes both.
 
-Второе: их список моделей отдаёт каждую модель дважды, с суффиксом `-free` и
-без. На бесплатном ключе это одни и те же модели по одной цене, и выбор из
-двенадцати пунктов только путает. Шлюз показывает шесть бесплатных моделей под
-обычными именами.
+First: the free key is accepted only from a request that looks like their own
+app. They tell it by one feature — the `User-Agent` header, which must start with
+`Bun/` or `ccode/`. With any other header the server answers `403 plan_required`,
+and on the model list it returns an empty list instead of an error. Not every
+tool lets you set your own headers, so this gateway sits between the client and
+their server: it adds the header once, and the client never has to think about
+it.
 
-Ключ наружу не отдаётся: клиент может ходить со своим локальным токеном, а
-настоящий ключ знает только шлюз.
+Second: their model list returns every model twice, with the `-free` suffix and
+without. On a free key those are the same models at the same price, and a choice
+of twelve items only confuses. The gateway shows six free models under plain
+names.
 
-## Требования
+The key is never exposed: a client can talk to the gateway with its own local
+token, and only the gateway knows the real key.
 
-* Python 3.10 или новее. Сторонних библиотек нет, только стандартная.
-* Ключ CCode с app.ccode.si/keys. Бесплатного плана достаточно.
+## Requirements
 
-Проверено на 3.11 и 3.12.
+* Python 3.10 or newer. No third-party libraries, standard library only.
+* A CCode key from app.ccode.si/keys. The free plan is enough.
 
-## Быстрый старт
+Tested on 3.11 and 3.12.
 
-1. Задай ключ в переменной окружения.
+## Quick start
 
-macOS и Linux, на текущий сеанс терминала:
+1. Put the key into an environment variable.
+
+macOS and Linux, for the current terminal session:
 
 ```bash
 export CCODE_UPSTREAM_KEY="sk-lg-..."
 ```
 
-Чтобы не повторять каждый раз, допиши эту строку в `~/.zshrc` (macOS) или
-`~/.bashrc` (Linux) и открой новый терминал.
+To avoid repeating it, add that line to `~/.zshrc` (macOS) or `~/.bashrc`
+(Linux) and open a new terminal.
 
-Windows PowerShell, на текущий сеанс:
+Windows PowerShell, for the current session:
 
 ```powershell
 $env:CCODE_UPSTREAM_KEY = "sk-lg-..."
 ```
 
-Чтобы значение сохранилось в учётной записи:
+To persist the value in your account:
 
 ```powershell
 setx CCODE_UPSTREAM_KEY "sk-lg-..."
 ```
 
-После `setx` новое окно терминала уже видит значение, а запущенное до этого —
-нет, его надо открыть заново.
+After `setx` a new terminal window already sees the value, while one started
+before it does not — reopen it.
 
-2. Запусти шлюз из папки с файлом:
+2. Start the gateway from the folder that holds the file:
 
 ```bash
 python3 ccode_gateway.py
 ```
 
-На Windows — `python ccode_gateway.py` (или `py -3 ccode_gateway.py`). Нужен
-Python 3.10 или новее; проверить: `python3 --version`.
+On Windows use `python ccode_gateway.py` (or `py -3 ccode_gateway.py`). You need
+Python 3.10 or newer; check with `python3 --version`.
 
-В окне появится строка вида:
+The window shows a line like:
 
 ```
 09:07:00 listening on http://127.0.0.1:8788/v1  upstream=api.ccode.si  ua=Bun/1.4.2  token-check=off
 ```
 
-Окно должно оставаться открытым, пока шлюзом пользуешься. Закрыл окно —
-шлюз остановился.
+Keep the window open for as long as you use the gateway. Close it and the
+gateway stops.
 
-3. В своём инструменте укажи:
+3. Point your tool at it:
 
-|Параметр|Значение|
+|Setting|Value|
 |-|-|
 |Base URL|`http://127.0.0.1:8788/v1`|
-|API key|любая строка, например `local` (если не включена проверка токена)|
-|Модель|любая из списка ниже|
+|API key|any string, e.g. `local` (when token checking is off)|
+|Model|any from the list below|
 
-## Автозапуск
+## Autostart
 
-По желанию, чтобы шлюз поднимался сам.
+Optional, so the gateway comes up by itself.
 
-Linux, пользовательский юнит `~/.config/systemd/user/ccode-gateway.service`
-(ключ берётся из `%h/.config/ccode-gateway.env`, чтобы не держать его в юните):
+Linux, user unit `~/.config/systemd/user/ccode-gateway.service` (the key comes
+from `%h/.config/ccode-gateway.env` so it stays out of the unit file):
 
 ```ini
 [Unit]
@@ -112,7 +114,7 @@ WantedBy=default.target
 systemctl --user daemon-reload && systemctl --user enable --now ccode-gateway
 ```
 
-macOS, файл `~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist`:
+macOS, file `~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -123,7 +125,7 @@ macOS, файл `~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist`:
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/python3</string>
-    <string>/Users/<имя>/ccode-gateway/ccode_gateway.py</string>
+    <string>/Users/<you>/ccode-gateway/ccode_gateway.py</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -139,14 +141,14 @@ macOS, файл `~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist`:
 launchctl load ~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist
 ```
 
-Windows — ярлык с `python ccode_gateway.py` в автозагрузке или задача в
-Планировщике с триггером «при входе в систему».
+Windows — a Startup shortcut running `python ccode_gateway.py`, or a Task
+Scheduler job with an "at logon" trigger.
 
-## Модели
+## Models
 
-Шлюз отдаёт ровно эти шесть, под обычными именами:
+The gateway serves exactly these six, under plain names:
 
-|Имя|Цена вход / выход за 1M токенов|Контекст|
+|Name|Price input / output per 1M tokens|Context|
 |-|-|-|
 |`deepseek-v4.1-flash`|$0.15 / $0.60|1M|
 |`glm-5.3-flash`|$0.15 / $0.50|1M|
@@ -155,121 +157,124 @@ Windows — ярлык с `python ccode_gateway.py` в автозагрузке 
 |`qwen-3.8-max`|$2.00 / $6.00|1M|
 |`kimi-k3.1-pro`|$2.00 / $10.00|1M|
 
-Проверить список вживую:
+Check the list live:
 
-```powershell
-curl.exe http://127.0.0.1:8788/v1/models
+```bash
+curl -sS http://127.0.0.1:8788/v1/models
 ```
 
-Для агентских циклов бери `deepseek-v4.1-flash` или `glm-5.3-flash`: они на
-порядок и больше дешевле остальных четырёх. Из этих двух `deepseek-v4.1-flash`
-дешевле по выходу, `glm-5.3-flash` — по чтению кэша почти такой же. `glm-5.3`
-разумная середина, `kimi-k3.1-pro` самый дорогой: его выход в 17 раз дороже
-выхода `deepseek-v4.1-flash`.
+For agent loops take `deepseek-v4.1-flash` or `glm-5.3-flash`: they are an order
+of magnitude cheaper than the other four. Of those two, `deepseek-v4.1-flash` is
+cheaper on output, `glm-5.3-flash` is nearly the same on cache reads. `glm-5.3`
+is a reasonable middle ground; `kimi-k3.1-pro` is the most expensive — its output
+costs 17 times more than `deepseek-v4.1-flash` output.
 
-## Адреса
+## Endpoints
 
-|Метод|Путь|Что делает|
+|Method|Path|What it does|
 |-|-|-|
-|POST|`/v1/chat/completions`|ответ модели, с потоковой передачей и без|
-|GET|`/v1/models`|шесть бесплатных моделей|
-|GET|`/healthz`|проверка, что шлюз жив, без обращения к серверу|
+|POST|`/v1/chat/completions`|model response, streaming and non-streaming|
+|GET|`/v1/models`|the six free models|
+|GET|`/healthz`|liveness check that never calls upstream|
 
-Всё остальное — `404` от самого шлюза, наверх не уходит. В частности нет
-`/v1/messages` (формат Anthropic): шлюз сделан только под OpenAI, и Claude Code
-к нему подключить не получится, он говорит исключительно на формате Anthropic.
+Everything else gets a `404` from the gateway itself and never reaches upstream.
+In particular there is no `/v1/messages` (the Anthropic format): the gateway
+speaks OpenAI only, so Claude Code cannot connect to it — Claude Code talks
+Anthropic exclusively.
 
-Тело запроса принимается и с `Content-Length`, и в `Transfer-Encoding: chunked`.
-Тело больше 64 МБ отклоняется. Если тело короче заявленного, шлюз ответит
-`400 request body ended before its declared length`, а не отправит наверх
-обрезанный запрос.
+The request body is accepted both with `Content-Length` and as
+`Transfer-Encoding: chunked`. Bodies over 64 MB are rejected. If the body is
+shorter than declared, the gateway answers
+`400 request body ended before its declared length` instead of forwarding a
+truncated request upstream.
 
-Прочие методы (`PUT`, `DELETE`, `PATCH`, `OPTIONS`, `TRACE`) получают `405` в
-формате OpenAI, а не HTML-страницу. `HEAD /healthz` работает как обычная
-проверка живости: `200` без тела.
+Other methods (`PUT`, `DELETE`, `PATCH`, `OPTIONS`, `TRACE`) get a `405` in
+OpenAI format rather than an HTML page. `HEAD /healthz` behaves like a normal
+liveness check: `200` with no body.
 
-Клиент, который открыл соединение и замолчал, отключается через 120 секунд:
-зависший harness не держит поток и память шлюза вечно.
+A client that opens a connection and goes silent is dropped after 120 seconds:
+a stuck harness does not hold the gateway's stream and memory forever.
 
-## Настройки
+## Settings
 
-Все через переменные окружения, ничего не хранится в файлах.
+Everything goes through environment variables; nothing is stored in files.
 
-|Переменная|Обязательна|По умолчанию|Что задаёт|
+|Variable|Required|Default|What it sets|
 |-|-|-|-|
-|`CCODE_UPSTREAM_KEY`|да|—|ключ CCode. Без неё шлюз не запустится; ключ из одних пробелов тоже не считается|
-|`CCODE_GATEWAY_TOKEN`|нет|пусто|если задана, клиент обязан присылать её как `Authorization: Bearer ...` или `x-api-key`. Тогда настоящий ключ не нужно вписывать в инструмент. `/healthz` остаётся открытым|
-|`CCODE_GATEWAY_PORT`|нет|`8788`|порт на `127.0.0.1`. Не число или вне диапазона 1–65535 — отказ при запуске|
-|`CCODE_UPSTREAM_UA`|нет|`Bun/1.4.2`|заголовок, который уходит наверх. Менять не нужно; пустое значение подменяется значением по умолчанию, и в логе печатается то, что реально уйдёт|
+|`CCODE_UPSTREAM_KEY`|yes|—|the CCode key. Without it the gateway will not start; a key made of spaces does not count either|
+|`CCODE_GATEWAY_TOKEN`|no|empty|when set, the client must send it as `Authorization: Bearer <token>` or `x-api-key`. Then the real key never goes into your tool. `/healthz` stays open|
+|`CCODE_GATEWAY_PORT`|no|`8788`|port on `127.0.0.1`. Not a number or outside 1–65535 — startup fails|
+|`CCODE_UPSTREAM_UA`|no|`Bun/1.4.2`|the header sent upstream. No need to change it; an empty value is replaced with the default, and the log prints what will actually be sent|
 
-Занятый порт — отказ при запуске с сообщением, а не второй «работающий»
-экземпляр: на Windows по умолчанию два процесса могут сесть на один порт, и
-тогда запросы уходят то в один, то в другой.
+A busy port is a startup failure with a message, not a second "working"
+instance: on Windows two processes can bind the same port by default, and then
+requests land on one or the other at random.
 
-Пример с проверкой токена, когда инструмент требует ключ:
+Example with token checking, when a tool demands a key:
 
-```powershell
-$env:CCODE_UPSTREAM_KEY  = "sk-lg-..."
-$env:CCODE_GATEWAY_TOKEN = "my-local-token"
-python ccode_gateway.py
+```bash
+export CCODE_UPSTREAM_KEY="sk-lg-..."
+export CCODE_GATEWAY_TOKEN="my-local-token"
+python3 ccode_gateway.py
 ```
 
-В инструменте тогда: ключ `my-local-token`, адрес как обычно.
+In the tool then: key `my-local-token`, address as usual.
 
-## Если не работает
+## Troubleshooting
 
-**В логе `0 free models` и пустой список.** Наверх ушёл `User-Agent`, который
-сервер не признал. В строке запуска печатается то, что реально уйдёт
-(`ua=...`), так что сверься с ней. Пустое значение подменяется на `Bun/1.4.2`
-само, поэтому виновато скорее заданное вручную нестандартное.
+**`0 free models` in the log and an empty list.** The `User-Agent` that went
+upstream is not one the server recognises. The startup line prints what will
+actually be sent (`ua=...`), so compare against it. An empty value is replaced
+with `Bun/1.4.2` on its own, so a manually set non-standard one is the likely
+culprit.
 
-**`403` на запрос.** То же самое, но на обычном ответе, а не на списке.
+**`403` on a request.** Same thing, but on a regular response rather than on the
+list.
 
-**`401` на всё, кроме `/healthz`.** Задан `CCODE_GATEWAY_TOKEN`, а клиент
-присылает другой ключ. Либо убери переменную, либо впиши в инструмент
-правильное значение.
+**`401` on everything except `/healthz`.** `CCODE_GATEWAY_TOKEN` is set and the
+client sends a different key. Either drop the variable or put the right value
+into the tool.
 
-**`upstream-unreachable`.** Нет доступа к `api.ccode.si`: сеть, VPN или
-блокировка.
+**`upstream-unreachable`.** No access to `api.ccode.si`: network, VPN or a block.
 
-**`429`.** Упёрся в их лимит: 30 запросов в минуту и 4 одновременно. Подожди
-столько секунд, сколько в заголовке `retry-after`.
+**`429`.** You hit their limit: 30 requests per minute and 4 concurrent. Wait as
+many seconds as the `retry-after` header says.
 
-**Порт занят.** В логе будет `cannot listen on 127.0.0.1:8788`. Задай другой
-порт: `$env:CCODE_GATEWAY_PORT = "8789"`.
+**Port busy.** The log shows `cannot listen on 127.0.0.1:8788`. Set another port:
+`CCODE_GATEWAY_PORT=8789 python3 ccode_gateway.py`.
 
-**`400 request body must be a JSON object`.** Клиент прислал не объект, а
-список, строку или число. Это ошибка клиента, шлюз ответил правильно.
+**`400 request body must be a JSON object`.** The client sent a list, a string or
+a number instead of an object. That is a client bug; the gateway answered
+correctly.
 
-**`400 chunked body ...`.** Клиент прислал тело кусками, но разметка битая.
-Проверь клиент.
+**`400 chunked body ...`.** The client sent the body in chunks with broken
+framing. Check the client.
 
-## Лимиты ключа
+## Key limits
 
-Считаются в деньгах, не в токенах. На бесплатном плане: $5 на каждые 5 часов,
-$10 в неделю, $10 в месяц, 30 запросов в минуту, 4 одновременно. Сколько
-осталось, видно в заголовках ответа `x-ccode-limit-5h-remaining` и подобных.
+Counted in money, not tokens. On the free plan: $5 per 5 hours, $10 per week,
+$10 per month, 30 requests per minute, 4 concurrent. What is left shows up in
+response headers like `x-ccode-limit-5h-remaining`.
 
-## Риски
+## Risks
 
-Шлюз обходит тарифное ограничение, а не техническую неисправность: CCode прямо
-пишет, что бесплатный план работает только в их приложении, а их Acceptable
-Use запрещает обход лимитов тарифа. На практике ключ могут отозвать, а аккаунт
-закрыть. Решение осознанное; шлюз лишь убирает техническую возню, но не делает
-использование разрешённым.
+The gateway bypasses a plan restriction, not a technical fault: CCode states
+plainly that the free plan works only inside their app, and their Acceptable Use
+forbids circumventing plan limits. In practice the key can be revoked and the
+account closed. This is a deliberate decision; the gateway only removes the
+technical hassle — it does not make the usage permitted.
 
-Что ещё стоит знать: их клиент при запуске отмечается на их сервере и сообщает
-ID устройства и число сессий, ключа в этой отметке нет. Если они начнут
-сверять активность ключа с этими отметками, ключ без единого запуска
-приложения будет виден. Держать нагрузку в разумных пределах и не гонять через
-бесплатный ключ продакшн.
+Worth knowing as well: their client checks in with their server on startup and
+reports a device ID and the number of sessions; the key is not part of that
+report. If they ever start matching key activity against those check-ins, a key
+with no app launch at all will stand out. Keep the load reasonable and do not run
+production through a free key.
 
-## Устройство
+## How it is built
 
-Один файл `ccode_gateway.py`, стандартная библиотека Python, около 590 строк.
-Слушает только `127.0.0.1`, наружу не выходит. Поток ответа пересылается
-кусками через `read1()`, а не собирается в буфер, иначе ответ приходил бы
-целиком в конце вместо постепенного. Заголовки собираются одной чистой
-функцией `build_upstream_headers`, имена приводятся к нижнему регистру, свои
-значения записываются последними.
-
+One file, `ccode_gateway.py`, Python standard library, about 590 lines. It binds
+`127.0.0.1` only and never exposes itself. The response stream is forwarded in
+chunks via `read1()` rather than buffered, otherwise the answer would arrive in
+one piece at the end instead of gradually. Headers are assembled by one pure
+function, `build_upstream_headers`; names are lowercased and own values are
+written last.
