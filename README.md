@@ -11,7 +11,7 @@ Harness, Cursor, Continue, собственный скрипт.
 Первое: бесплатный ключ принимают только от запроса, который выглядит как
 запрос их собственного приложения. Отличают они его по одному признаку —
 заголовку `User-Agent`: он должен начинаться с `Bun/` или `ccode/`. С любым
-другим заголовком сервер отвечает `403 plan\\\_required`, а на списке моделей
+другим заголовком сервер отвечает `403 plan_required`, а на списке моделей
 вместо ошибки отдаёт пустой список. Не всякий инструмент даёт задать свои
 заголовки, поэтому между клиентом и их сервером стоит этот шлюз: он один раз
 добавляет нужный заголовок, и клиенту об этом думать не надо.
@@ -33,26 +33,40 @@ Harness, Cursor, Continue, собственный скрипт.
 
 ## Быстрый старт
 
-1. Задай ключ в переменной окружения. На один сеанс терминала:
+1. Задай ключ в переменной окружения.
 
-```powershell
-$env:CCODE\\\_UPSTREAM\\\_KEY = "sk-lg-..."
+macOS и Linux, на текущий сеанс терминала:
+
+```bash
+export CCODE_UPSTREAM_KEY="sk-lg-..."
 ```
 
-Чтобы не повторять каждый раз, сохрани его в свою учётную запись Windows:
+Чтобы не повторять каждый раз, допиши эту строку в `~/.zshrc` (macOS) или
+`~/.bashrc` (Linux) и открой новый терминал.
+
+Windows PowerShell, на текущий сеанс:
 
 ```powershell
-setx CCODE\\\_UPSTREAM\\\_KEY "sk-lg-..."
+$env:CCODE_UPSTREAM_KEY = "sk-lg-..."
+```
+
+Чтобы значение сохранилось в учётной записи:
+
+```powershell
+setx CCODE_UPSTREAM_KEY "sk-lg-..."
 ```
 
 После `setx` новое окно терминала уже видит значение, а запущенное до этого —
 нет, его надо открыть заново.
 
-2. Запусти шлюз двойным щелчком по `start-proxy.cmd` или из терминала:
+2. Запусти шлюз из папки с файлом:
 
-```powershell
-python ccode\\\_gateway.py
+```bash
+python3 ccode_gateway.py
 ```
+
+На Windows — `python ccode_gateway.py` (или `py -3 ccode_gateway.py`). Нужен
+Python 3.10 или новее; проверить: `python3 --version`.
 
 В окне появится строка вида:
 
@@ -70,6 +84,63 @@ python ccode\\\_gateway.py
 |Base URL|`http://127.0.0.1:8788/v1`|
 |API key|любая строка, например `local` (если не включена проверка токена)|
 |Модель|любая из списка ниже|
+
+## Автозапуск
+
+По желанию, чтобы шлюз поднимался сам.
+
+Linux, пользовательский юнит `~/.config/systemd/user/ccode-gateway.service`
+(ключ берётся из `%h/.config/ccode-gateway.env`, чтобы не держать его в юните):
+
+```ini
+[Unit]
+Description=ccode gateway - openai-compatible front for api.ccode.si
+After=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/ccode-gateway.env
+ExecStart=/usr/bin/python3 %h/ccode-gateway/ccode_gateway.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload && systemctl --user enable --now ccode-gateway
+```
+
+macOS, файл `~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.vlelyavin.ccode-gateway</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/Users/<имя>/ccode-gateway/ccode_gateway.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CCODE_UPSTREAM_KEY</key><string>sk-lg-...</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict>
+</plist>
+```
+
+```bash
+launchctl load ~/Library/LaunchAgents/dev.vlelyavin.ccode-gateway.plist
+```
+
+Windows — ярлык с `python ccode_gateway.py` в автозагрузке или задача в
+Планировщике с триггером «при входе в систему».
 
 ## Модели
 
@@ -126,10 +197,10 @@ curl.exe http://127.0.0.1:8788/v1/models
 
 |Переменная|Обязательна|По умолчанию|Что задаёт|
 |-|-|-|-|
-|`CCODE\\\_UPSTREAM\\\_KEY`|да|—|ключ CCode. Без неё шлюз не запустится; ключ из одних пробелов тоже не считается|
-|`CCODE\\\_GATEWAY\\\_TOKEN`|нет|пусто|если задана, клиент обязан присылать её как `Authorization: Bearer ...` или `x-api-key`. Тогда настоящий ключ не нужно вписывать в инструмент. `/healthz` остаётся открытым|
-|`CCODE\\\_GATEWAY\\\_PORT`|нет|`8788`|порт на `127.0.0.1`. Не число или вне диапазона 1–65535 — отказ при запуске|
-|`CCODE\\\_UPSTREAM\\\_UA`|нет|`Bun/1.4.2`|заголовок, который уходит наверх. Менять не нужно; пустое значение подменяется значением по умолчанию, и в логе печатается то, что реально уйдёт|
+|`CCODE_UPSTREAM_KEY`|да|—|ключ CCode. Без неё шлюз не запустится; ключ из одних пробелов тоже не считается|
+|`CCODE_GATEWAY_TOKEN`|нет|пусто|если задана, клиент обязан присылать её как `Authorization: Bearer ...` или `x-api-key`. Тогда настоящий ключ не нужно вписывать в инструмент. `/healthz` остаётся открытым|
+|`CCODE_GATEWAY_PORT`|нет|`8788`|порт на `127.0.0.1`. Не число или вне диапазона 1–65535 — отказ при запуске|
+|`CCODE_UPSTREAM_UA`|нет|`Bun/1.4.2`|заголовок, который уходит наверх. Менять не нужно; пустое значение подменяется значением по умолчанию, и в логе печатается то, что реально уйдёт|
 
 Занятый порт — отказ при запуске с сообщением, а не второй «работающий»
 экземпляр: на Windows по умолчанию два процесса могут сесть на один порт, и
@@ -138,9 +209,9 @@ curl.exe http://127.0.0.1:8788/v1/models
 Пример с проверкой токена, когда инструмент требует ключ:
 
 ```powershell
-$env:CCODE\\\_UPSTREAM\\\_KEY  = "sk-lg-..."
-$env:CCODE\\\_GATEWAY\\\_TOKEN = "my-local-token"
-python ccode\\\_gateway.py
+$env:CCODE_UPSTREAM_KEY  = "sk-lg-..."
+$env:CCODE_GATEWAY_TOKEN = "my-local-token"
+python ccode_gateway.py
 ```
 
 В инструменте тогда: ключ `my-local-token`, адрес как обычно.
@@ -154,7 +225,7 @@ python ccode\\\_gateway.py
 
 **`403` на запрос.** То же самое, но на обычном ответе, а не на списке.
 
-**`401` на всё, кроме `/healthz`.** Задан `CCODE\\\_GATEWAY\\\_TOKEN`, а клиент
+**`401` на всё, кроме `/healthz`.** Задан `CCODE_GATEWAY_TOKEN`, а клиент
 присылает другой ключ. Либо убери переменную, либо впиши в инструмент
 правильное значение.
 
@@ -165,7 +236,7 @@ python ccode\\\_gateway.py
 столько секунд, сколько в заголовке `retry-after`.
 
 **Порт занят.** В логе будет `cannot listen on 127.0.0.1:8788`. Задай другой
-порт: `$env:CCODE\\\_GATEWAY\\\_PORT = "8789"`.
+порт: `$env:CCODE_GATEWAY_PORT = "8789"`.
 
 **`400 request body must be a JSON object`.** Клиент прислал не объект, а
 список, строку или число. Это ошибка клиента, шлюз ответил правильно.
@@ -195,10 +266,10 @@ ID устройства и число сессий, ключа в этой от�
 
 ## Устройство
 
-Один файл `ccode\\\_gateway.py`, стандартная библиотека Python, около 590 строк.
+Один файл `ccode_gateway.py`, стандартная библиотека Python, около 590 строк.
 Слушает только `127.0.0.1`, наружу не выходит. Поток ответа пересылается
 кусками через `read1()`, а не собирается в буфер, иначе ответ приходил бы
 целиком в конце вместо постепенного. Заголовки собираются одной чистой
-функцией `build\\\_upstream\\\_headers`, имена приводятся к нижнему регистру, свои
+функцией `build_upstream_headers`, имена приводятся к нижнему регистру, свои
 значения записываются последними.
 
